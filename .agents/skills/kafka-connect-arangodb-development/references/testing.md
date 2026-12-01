@@ -53,7 +53,8 @@ Each recipe assumes fresh, unshared Docker resources and appropriate build
 output. `startup_retry.sh` invokes `startup.sh`, which creates the network and
 services; no separate network step is needed. Startup uses fixed names/ports,
 mounts the Docker socket, sets test credentials, and may remove matching
-containers on retry. Tests recreate named topics/collections. Inspect the scripts
+containers on retry. Tests recreate named collections and create uniquely named
+topics, which are never deleted. Inspect the scripts
 before use; bound local startup retries rather than leaving a failed setup
 looping indefinitely. CI's job-cancellation command is not a local timeout.
 

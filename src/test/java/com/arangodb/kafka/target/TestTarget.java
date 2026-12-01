@@ -49,6 +49,7 @@ public abstract class TestTarget implements Connector, Producer, Closeable {
     private final static Logger RECORD_FLOW_LOG = LoggerFactory.getLogger("com.arangodb.kafka.recordflow.TestClient");
 
     private final String name;
+    private final String topicName;
     private final String dlqName;
     private KafkaProducer<Object, Object> producer;
     private KafkaConsumer<String, String> dlqConsumer;
@@ -60,7 +61,10 @@ public abstract class TestTarget implements Connector, Producer, Closeable {
 
     public TestTarget(String name) {
         this.name = name;
-        dlqName = name + "-DLQ";
+        // Kafka deletes topics asynchronously: a broker can still accept records for a deleted
+        // topic after its name was recreated elsewhere, so reusing names loses produced records.
+        topicName = name + "-" + UUID.randomUUID();
+        dlqName = topicName + "-DLQ";
         dlqRecords = new ConcurrentHashMap<>();
     }
 
@@ -115,7 +119,7 @@ public abstract class TestTarget implements Connector, Producer, Closeable {
 
     @Override
     public String getTopicName() {
-        return name;
+        return topicName;
     }
 
     public ArangoCollection getCollection() {
@@ -155,7 +159,7 @@ public abstract class TestTarget implements Connector, Producer, Closeable {
         Map<String, String> cfg = new HashMap<>();
         cfg.put(SinkConnectorConfig.NAME_CONFIG, name);
         cfg.put(SinkConnectorConfig.CONNECTOR_CLASS_CONFIG, Config.CONNECTOR_CLASS);
-        cfg.put(SinkConnectorConfig.TOPICS_CONFIG, name);
+        cfg.put(SinkConnectorConfig.TOPICS_CONFIG, topicName);
         cfg.put(SinkConnectorConfig.TASKS_MAX_CONFIG, "2");
         cfg.put("errors.tolerance", "all");
         cfg.put("key.converter.schemas.enable", "false");
@@ -176,8 +180,8 @@ public abstract class TestTarget implements Connector, Producer, Closeable {
     public void produce(Object key, Map<String, Object> value) {
         Object serKey = key != null ? serializeRecordKey(key) : null;
         Object serValue = value != null ? serializeRecordValue(value) : null;
-        RECORD_FLOW_LOG.debug("SEND topic={} key={} value={}", name, serKey, serValue);
-        Future<RecordMetadata> sendFuture = producer.send(new ProducerRecord<>(name, serKey, serValue), (meta, ex) -> {
+        RECORD_FLOW_LOG.debug("SEND topic={} key={} value={}", topicName, serKey, serValue);
+        Future<RecordMetadata> sendFuture = producer.send(new ProducerRecord<>(topicName, serKey, serValue), (meta, ex) -> {
             if (ex != null) {
                 LOG.error("SEND_ERROR topic={} partition={} offset={} timestamp={} key={}",
                         meta.topic(), meta.partition(), meta.offset(), meta.timestamp(), serKey, ex);
@@ -240,16 +244,8 @@ public abstract class TestTarget implements Connector, Producer, Closeable {
     }
 
     private void createTopics() throws ExecutionException, InterruptedException {
-        Set<String> topics = adminClient.listTopics().names().get();
-        if (topics.contains(name)) {
-            adminClient.deleteTopics(Collections.singleton(name)).all().get();
-        }
-        createTopic(name);
-
+        createTopic(topicName);
         if (supportsDLQ()) {
-            if (topics.contains(dlqName)) {
-                adminClient.deleteTopics(Collections.singleton(dlqName)).all().get();
-            }
             createTopic(dlqName);
         }
     }

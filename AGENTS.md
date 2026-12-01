@@ -34,8 +34,8 @@ do not use `mvn verify`, which also triggers GPG signing.
   `PackageVersion.java`, or `.flattened-pom.xml`. The bundled datagen connector
   under `demo/data/connectors/` is third-party content, not connector source.
 - Use only disposable infrastructure for integration tests: fixtures recreate
-  collections and Kafka topics, and the Docker scripts use fixed resource names
-  and mount the Docker socket. Do not use release/deploy commands for validation.
+  collections and create new uniquely named Kafka topics without deleting them,
+  and the Docker scripts use fixed resource names and mount the Docker socket. Do not use release/deploy commands for validation.
 
 Report the behavior changed, checks actually run and their results, and relevant
 untested variants. Distinguish environment failures from regressions; a build
